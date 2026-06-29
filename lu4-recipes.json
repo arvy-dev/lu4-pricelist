@@ -1463,7 +1463,7 @@
     "grade": "B",
     "category": "Weapon",
     "type": "Weapon",
-    "price": 0,
+    "price": 50000000,
     "craftable": true,
     "recipes": [
       {
@@ -1503,7 +1503,8 @@
             "id": 57,
             "qty": 350000
           }
-        ]
+        ],
+        "recipePrice": 3000000
       },
       {
         "name": "r4198",
@@ -1546,7 +1547,8 @@
             "id": 57,
             "qty": 350000
           }
-        ]
+        ],
+        "recipePrice": 17000000
       }
     ],
     "npcSell": 5045700
@@ -7579,7 +7581,8 @@
             "id": 57,
             "qty": 100000
           }
-        ]
+        ],
+        "recipePrice": 10500000
       },
       {
         "name": "r4160",
@@ -7633,7 +7636,7 @@
     "grade": "NG",
     "category": "Material",
     "type": "Material",
-    "price": 0,
+    "price": 320000,
     "craftable": false,
     "recipes": [],
     "npcSell": 8850
@@ -15858,7 +15861,7 @@
     "grade": "NG",
     "category": "Varnish",
     "type": "Material",
-    "price": 950,
+    "price": 920,
     "craftable": false,
     "recipes": [],
     "npcSell": 100
