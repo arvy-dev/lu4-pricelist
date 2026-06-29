@@ -5,6 +5,8 @@ B/A‑grade weapons, armor, and jewels, and computes **craft cost vs. buy cost**
 recursively — taking the cheaper path per sub‑item. Reproduces the manual Bellion
 Cestus build‑vs‑buy analysis automatically for any item.
 
+**🔗 Live page:** https://arvy-dev.github.io/lu4-pricelist/ · **🇱🇹 Lietuviškas gidas:** [NAUDOJIMAS.md](NAUDOJIMAS.md)
+
 ## Files (keep together in one folder)
 
 | File | What it is |
