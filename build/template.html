@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lu4 Artisan's Ledger — Crafting Material Prices</title>
+<style>
+  /* Lu4 Artisan's Ledger — single-file, offline craft-vs-buy price tool.
+     Dwarven forge aesthetic: iron & soot ground, molten-amber for the craft path,
+     cold steel-blue for buy, brass for engraved headings. System fonts only. */
+  :root {
+    --bg:#15110c; --bg-2:#1b1610; --panel:#211a12; --panel-2:#271f15;
+    --line:#3a2e1e; --line-soft:#2c2317;
+    --ink:#e9ddc6; --ink-dim:#b6a888; --ink-faint:#8a7c61;
+    --brass:#cBa45a; --brass-2:#e3c074;
+    --amber:#ef9a3c; --amber-glow:rgba(239,154,60,.16);
+    --steel:#79b2cf; --steel-glow:rgba(121,178,207,.14);
+    --danger:#d8694e; --shadow:0 18px 40px -18px rgba(0,0,0,.8);
+    /* theme-able surfaces (overridden by html.light) */
+    --page-grad:linear-gradient(180deg,#17120c 0%,#110d09 100%);
+    --topbar-grad:linear-gradient(180deg,rgba(28,22,15,.96),rgba(24,19,13,.9));
+    --topbar-shadow:0 10px 30px -16px rgba(0,0,0,.9);
+    --th-bg:rgba(20,16,11,.96);
+    --drawer-bg:rgba(10,7,4,.5);
+    --icon-grad:radial-gradient(circle at 50% 30%,#2c2316,#161009);
+    --icon-bg:#161009;
+    --row-hover:rgba(239,154,60,.045); --row-open:rgba(239,154,60,.06);
+    --h1-shadow:0 1px 0 #000; --noise-opacity:.5;
+    --kind-weapon:#e0a3a3; --kind-armor:#a9c4d8; --kind-jewel:#d6b9e0; --have:#9fd6a6;
+    --display:"Palatino Linotype","Book Antiqua",Palatino,Georgia,"Times New Roman",serif;
+    --body:"Segoe UI","Inter",system-ui,-apple-system,sans-serif;
+    --mono:"Cascadia Mono","Cascadia Code",Consolas,"SFMono-Regular",ui-monospace,monospace;
+  }
+  /* ---- light theme (parchment & ink) ---- */
+  html.light {
+    --bg:#efe7d4; --bg-2:#e8dcc2; --panel:#f6f0e2; --panel-2:#efe6d2;
+    --line:#cabd9c; --line-soft:#ddd2b6;
+    --ink:#2c2417; --ink-dim:#5d5036; --ink-faint:#8a7c5d;
+    --brass:#a9842f; --brass-2:#6f5417;
+    --amber:#c0680f; --amber-glow:rgba(201,111,18,.13);
+    --steel:#2c6c90; --steel-glow:rgba(47,111,147,.12);
+    --danger:#b23a22; --shadow:0 18px 40px -18px rgba(90,68,30,.35);
+    --page-grad:linear-gradient(180deg,#f3ecdb 0%,#e8ddc6 100%);
+    --topbar-grad:linear-gradient(180deg,rgba(247,241,228,.96),rgba(242,235,219,.9));
+    --topbar-shadow:0 10px 30px -18px rgba(90,68,30,.35);
+    --th-bg:rgba(244,238,223,.96);
+    --drawer-bg:rgba(120,90,40,.06);
+    --icon-grad:radial-gradient(circle at 50% 30%,#fbf6ea,#e6d9bd);
+    --icon-bg:#f3ecdb;
+    --row-hover:rgba(201,111,18,.07); --row-open:rgba(201,111,18,.1);
+    --h1-shadow:0 1px 0 rgba(255,255,255,.6); --noise-opacity:.25;
+    --kind-weapon:#a8453a; --kind-armor:#39668a; --kind-jewel:#7a4f93; --have:#3f8a4e;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; }
+  body {
+    font-family:var(--body); color:var(--ink); background:var(--bg);
+    background-image:
+      radial-gradient(1100px 520px at 78% -8%, var(--amber-glow), transparent 60%),
+      radial-gradient(900px 520px at 8% 108%, var(--steel-glow), transparent 60%),
+      var(--page-grad);
+    background-attachment:fixed; min-height:100vh; -webkit-font-smoothing:antialiased;
+  }
+  body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:var(--noise-opacity);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.035'/%3E%3C/svg%3E"); }
+  .wrap { position:relative; z-index:1; }
+
+  header.topbar { position:sticky; top:0; z-index:30; backdrop-filter:blur(8px);
+    background:var(--topbar-grad);
+    border-bottom:1px solid var(--line); box-shadow:var(--topbar-shadow); }
+  .topbar-inner { max-width:1320px; margin:0 auto; padding:14px 24px 16px;
+    display:grid; grid-template-columns:auto 1fr auto; gap:18px 20px; align-items:center; }
+  .brand { display:flex; align-items:baseline; gap:12px; min-width:0; }
+  .brand .mark { font-family:var(--display); font-size:13px; letter-spacing:.42em; text-transform:uppercase;
+    color:var(--brass); writing-mode:vertical-rl; transform:rotate(180deg); border-right:1px solid var(--line);
+    padding-right:8px; line-height:1; align-self:stretch; display:flex; align-items:center; }
+  .brand h1 { font-family:var(--display); font-weight:600; font-size:27px; margin:0; color:var(--ink);
+    letter-spacing:.01em; line-height:1.05; text-shadow:var(--h1-shadow); }
+  .brand h1 b { color:var(--brass-2); font-weight:600; }
+  .brand .sub { display:block; font-family:var(--mono); font-size:10.5px; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--ink-faint); margin-top:5px; }
+
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .field { position:relative; display:flex; align-items:center; }
+  .field .ic { position:absolute; left:11px; color:var(--ink-faint); font-size:13px; pointer-events:none; }
+  input[type="search"],select { appearance:none; font-family:var(--body); font-size:13.5px; color:var(--ink);
+    background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:9px 12px; outline:none;
+    transition:border-color .15s,box-shadow .15s; }
+  input[type="search"] { padding-left:31px; min-width:210px; }
+  select { padding-right:30px; cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M0 0l5 7 5-7z' fill='%238a7c61'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 11px center; }
+  input[type="search"]:focus,select:focus { border-color:var(--brass); box-shadow:0 0 0 3px rgba(203,164,90,.16); }
+  input[type="search"]::placeholder { color:var(--ink-faint); }
+  .toggle { display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--ink-dim); cursor:pointer;
+    user-select:none; padding:7px 10px; border:1px solid var(--line-soft); border-radius:9px; background:var(--bg-2); }
+  .toggle input { accent-color:var(--amber); width:15px; height:15px; }
+
+  .actions { display:flex; gap:10px; align-items:center; }
+  button { font-family:var(--body); font-size:13.5px; cursor:pointer; border-radius:10px; border:1px solid var(--line);
+    padding:10px 15px; background:var(--panel-2); color:var(--ink); transition:transform .08s,border-color .15s,background .15s; }
+  button:hover { border-color:var(--brass); }
+  button:active { transform:translateY(1px); }
+  button.ghost { background:transparent; color:var(--ink-dim); }
+  button.save { position:relative; font-weight:600; color:#1a1206;
+    background:linear-gradient(180deg,var(--brass-2),var(--brass)); border-color:#8a6a28; box-shadow:0 8px 18px -10px rgba(227,192,116,.7); }
+  button.save:hover { filter:brightness(1.06); border-color:#b88f3e; }
+  button.save .dot { position:absolute; top:-5px; right:-5px; width:13px; height:13px; border-radius:50%;
+    background:var(--danger); border:2px solid var(--bg); display:none; box-shadow:0 0 10px rgba(216,105,78,.9); }
+  body.dirty button.save .dot { display:block; animation:pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.22);} }
+
+  .stats { max-width:1320px; margin:0 auto; padding:14px 24px 0; display:flex; gap:26px; flex-wrap:wrap; align-items:flex-end; }
+  .stat .n { font-family:var(--mono); font-size:21px; color:var(--brass-2); line-height:1; }
+  .stat .l { font-size:10.5px; letter-spacing:.18em; text-transform:uppercase; color:var(--ink-faint); margin-top:5px; }
+  .stat.warn .n { color:var(--danger); }
+
+  main { max-width:1320px; margin:0 auto; padding:18px 24px 80px; }
+  .ledger { width:100%; border-collapse:separate; border-spacing:0; }
+  .ledger thead th { position:sticky; top:92px; z-index:10; font-family:var(--mono); font-size:10.5px;
+    letter-spacing:.16em; text-transform:uppercase; color:var(--ink-faint); font-weight:500; text-align:left;
+    padding:10px 14px; background:var(--th-bg); border-bottom:1px solid var(--line); backdrop-filter:blur(4px); }
+  .ledger thead th.num { text-align:right; }
+  .ledger thead th.mid { text-align:center; }
+
+  .row>td { padding:11px 14px; border-bottom:1px solid var(--line-soft); vertical-align:middle; background:transparent; }
+  .row { transition:background .12s; }
+  .row:hover>td { background:var(--row-hover); }
+  .row.open>td { background:var(--row-open); border-bottom-color:transparent; }
+  .cell-item { display:flex; align-items:center; gap:13px; }
+  .icon { width:38px; height:38px; border-radius:8px; flex:none; background:var(--icon-grad);
+    border:1px solid var(--line); padding:3px; box-shadow:inset 0 1px 0 rgba(255,255,255,.05); }
+  .icon.empty { display:flex; align-items:center; justify-content:center; color:var(--ink-faint); font-size:16px; }
+  .nm { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  .nm .name { font-size:15px; color:var(--ink); font-weight:500; }
+  .nm .meta { display:flex; gap:8px; align-items:center; }
+  .grade { font-family:var(--mono); font-size:10px; letter-spacing:.12em; color:var(--ink-faint); border:1px solid var(--line); border-radius:4px; padding:1px 6px; }
+  .kind { font-family:var(--mono); font-size:9px; letter-spacing:.1em; text-transform:uppercase; padding:1px 6px; border-radius:4px; border:1px solid; }
+  .kind.Weapon { color:var(--kind-weapon); border-color:rgba(216,105,78,.4); }
+  .kind.Armor { color:var(--kind-armor); border-color:rgba(121,178,207,.4); }
+  .kind.Jewel { color:var(--kind-jewel); border-color:rgba(170,120,190,.45); }
+  .kind.Material { color:var(--ink-faint); border-color:var(--line); }
+  td.cat-col { color:var(--ink-dim); font-size:12.5px; }
+  td.num,.num { text-align:right; font-family:var(--mono); }
+  .price-input { font-family:var(--mono); font-size:14px; text-align:right; color:var(--brass-2); background:var(--bg-2);
+    border:1px solid var(--line); border-radius:8px; padding:7px 10px; width:128px; outline:none; transition:border-color .15s,box-shadow .15s; }
+  .price-input:focus { border-color:var(--brass); box-shadow:0 0 0 3px rgba(203,164,90,.16); }
+  .price-input.zero { color:var(--ink-faint); }
+  .eff { font-family:var(--mono); font-size:14px; color:var(--ink); }
+  .eff .sub { display:block; font-size:10px; color:var(--ink-faint); letter-spacing:.04em; margin-top:2px; }
+  .badge { display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:11px; letter-spacing:.06em;
+    padding:4px 9px; border-radius:999px; border:1px solid; white-space:nowrap; }
+  .badge.craft { color:var(--amber); border-color:rgba(239,154,60,.45); background:var(--amber-glow); }
+  .badge.buy { color:var(--steel); border-color:rgba(121,178,207,.4); background:var(--steel-glow); }
+  .badge.raw { color:var(--ink-faint); border-color:var(--line); background:transparent; }
+  .badge.miss { color:var(--danger); border-color:rgba(216,105,78,.5); background:rgba(216,105,78,.1); }
+  .save-amt { font-size:11px; color:var(--ink-faint); font-family:var(--mono); margin-left:8px; }
+  .save-amt b { color:var(--amber); font-weight:600; }
+  .exp-btn { width:26px; height:26px; border-radius:7px; border:1px solid var(--line); background:var(--bg-2); color:var(--ink-dim);
+    cursor:pointer; padding:0; font-size:13px; display:inline-flex; align-items:center; justify-content:center; transition:transform .18s,color .15s; }
+  .exp-btn:hover { color:var(--brass-2); border-color:var(--brass); }
+  .row.open .exp-btn { transform:rotate(90deg); color:var(--amber); border-color:rgba(239,154,60,.5); }
+  td.exp-col { text-align:center; width:44px; }
+
+  tr.drawer>td { padding:0; border-bottom:1px solid var(--line); background:var(--drawer-bg); }
+  .drawer-inner { padding:6px 14px 18px 64px; }
+  .drawer-bar { margin:2px 0 4px; }
+  button.xs { padding:5px 11px; font-size:11.5px; }
+  .recipe { margin:8px 0 0; }
+  .recipe-variant { margin:10px 0 0; border-left:2px solid rgba(239,154,60,.3); padding-left:16px; }
+  .recipe-head { font-family:var(--mono); font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-faint); margin:6px 0 8px; }
+  .ctab { width:100%; border-collapse:collapse; }
+  .ctab th { font-family:var(--mono); font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-faint); font-weight:500; text-align:left; padding:4px 10px 8px; }
+  .ctab th.num { text-align:right; }
+  .ctab td { padding:6px 10px; border-top:1px solid var(--line-soft); font-size:13px; }
+  .ctab td.num { font-family:var(--mono); text-align:right; }
+  .ci { display:flex; align-items:center; gap:9px; }
+  .ci img,.ci .icon-sm { width:26px; height:26px; border-radius:6px; border:1px solid var(--line); background:var(--icon-bg); padding:2px; flex:none; }
+  .ci .sub-link { cursor:pointer; border-bottom:1px dashed transparent; }
+  .ci.craftable .sub-link { color:var(--amber); border-bottom-color:rgba(239,154,60,.4); }
+  .ci .tag { font-family:var(--mono); font-size:9px; color:var(--ink-faint); border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:4px; }
+  .qty-input { font-family:var(--mono); font-size:12.5px; text-align:right; color:var(--brass-2); background:var(--bg-2); border:1px solid var(--line); border-radius:6px; padding:3px 7px; width:64px; outline:none; }
+  .qty-input:focus { border-color:var(--brass); box-shadow:0 0 0 2px rgba(203,164,90,.18); }
+  .miss-text { color:var(--danger); }
+  .ctab tr.foot td { border-top:1px solid var(--line); padding-top:9px; font-family:var(--mono); }
+  .ctab tr.foot.total td { color:var(--ink); }
+  .ctab tr.foot .lbl { color:var(--ink-faint); letter-spacing:.1em; text-transform:uppercase; font-size:10px; }
+  .verdict { margin-top:10px; font-family:var(--mono); font-size:12.5px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .verdict .pill { padding:5px 11px; border-radius:8px; border:1px solid; }
+  .verdict.overall { margin:2px 0 12px; font-size:13.5px; }
+  .verdict.craft .pill { color:var(--amber); border-color:rgba(239,154,60,.5); background:var(--amber-glow); }
+  .verdict.buy .pill { color:var(--steel); border-color:rgba(121,178,207,.45); background:var(--steel-glow); }
+  .verdict.miss .pill { color:var(--danger); border-color:rgba(216,105,78,.5); background:rgba(216,105,78,.1); }
+  .nested { margin-top:10px; }
+  .empty-state { text-align:center; color:var(--ink-faint); padding:70px 20px; font-style:italic; }
+  #toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%) translateY(20px); background:var(--panel-2);
+    border:1px solid var(--brass); color:var(--ink); padding:12px 20px; border-radius:10px; font-size:13.5px;
+    box-shadow:var(--shadow); opacity:0; pointer-events:none; transition:opacity .25s,transform .25s; z-index:60; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .loaderr { display:none; position:fixed; inset:0; z-index:80; background:rgba(10,7,4,.92);
+    align-items:center; justify-content:center; padding:24px; backdrop-filter:blur(3px); }
+  .loaderr-box { max-width:620px; background:var(--panel-2); border:1px solid var(--brass);
+    border-radius:14px; padding:26px 30px; box-shadow:var(--shadow); }
+  .loaderr-box h2 { font-family:var(--display); color:var(--brass-2); margin:0 0 12px; font-weight:600; }
+  .loaderr-box p { color:var(--ink-dim); font-size:14px; line-height:1.6; margin:0 0 12px; }
+  .loaderr-box code { font-family:var(--mono); color:var(--brass-2); font-size:12.5px; }
+  .loaderr-box pre { font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--bg-2);
+    border:1px solid var(--line); border-radius:8px; padding:12px 14px; overflow:auto; }
+  .loaderr-box pre span { color:var(--ink-faint); }
+  /* price calculator popup */
+  .modal-ov { display:none; position:fixed; inset:0; z-index:70; background:rgba(10,7,4,.72);
+    align-items:center; justify-content:center; padding:24px; backdrop-filter:blur(3px); }
+  .modal-ov.show { display:flex; }
+  .modal-box { position:relative; width:340px; max-width:100%; background:var(--panel-2); border:1px solid var(--brass);
+    border-radius:14px; padding:22px 24px; box-shadow:var(--shadow); }
+  .modal-x { position:absolute; top:10px; right:12px; background:none; border:none; color:var(--ink-faint);
+    font-size:16px; cursor:pointer; line-height:1; padding:4px; border-radius:6px; }
+  .modal-x:hover { color:var(--ink); background:var(--bg-2); }
+  .calc-head { display:flex; align-items:center; gap:9px; font-family:var(--display); font-size:17px; color:var(--brass-2);
+    font-weight:600; margin:0 24px 4px 0; }
+  .calc-head .tag { font-family:var(--mono); font-size:11px; }
+  .calc-price { color:var(--ink-dim); font-size:13px; margin-bottom:16px; }
+  .calc-price b { color:var(--ink); font-family:var(--mono); }
+  .calc-qty-l { display:flex; flex-direction:column; gap:6px; font-size:12.5px; color:var(--ink-dim); }
+  .calc-qty-l input { font-family:var(--mono); font-size:18px; text-align:right; color:var(--ink); background:var(--bg-2);
+    border:1px solid var(--line); border-radius:9px; padding:10px 12px; outline:none; transition:border-color .15s,box-shadow .15s; }
+  .calc-qty-l input:focus { border-color:var(--brass); box-shadow:0 0 0 3px var(--brass-glow,rgba(176,141,87,.22)); }
+  .calc-chips { display:flex; gap:7px; margin:10px 0 4px; }
+  .calc-chips .ghost { flex:1; }
+  .calc-total-row { display:flex; align-items:baseline; justify-content:space-between; margin-top:16px;
+    padding-top:14px; border-top:1px solid var(--line); }
+  .calc-total-row span { color:var(--ink-dim); font-size:13px; }
+  .calc-total-row b { font-family:var(--mono); font-size:22px; color:var(--brass-2); }
+  footer { max-width:1320px; margin:0 auto; padding:0 24px 40px; color:var(--ink-faint); font-size:11.5px; line-height:1.7; }
+  footer code { font-family:var(--mono); color:var(--ink-dim); }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; margin-bottom:10px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .swatch { width:10px; height:10px; border-radius:3px; }
+
+  /* inline owned + note on main rows */
+  .owned-input { font-family:var(--mono); font-size:13px; text-align:right; color:var(--steel); background:var(--bg-2);
+    border:1px solid var(--line); border-radius:8px; padding:7px 10px; width:78px; outline:none; transition:border-color .15s,box-shadow .15s; }
+  .owned-input:focus { border-color:var(--steel); box-shadow:0 0 0 3px var(--steel-glow); }
+  .owned-input.zero { color:var(--ink-faint); }
+  .note-wrap { display:flex; align-items:center; gap:7px; margin-top:7px; }
+  .note-wrap .note-ic { color:var(--ink-faint); font-size:12px; }
+  .note-input { flex:1; min-width:0; font-family:var(--body); font-size:12.5px; color:var(--ink-dim); background:var(--bg-2);
+    border:1px solid var(--line-soft); border-radius:7px; padding:5px 9px; outline:none; }
+  .note-input:focus { border-color:var(--brass); box-shadow:0 0 0 2px rgba(203,164,90,.14); color:var(--ink); }
+  .actions-col { white-space:nowrap; text-align:right; }
+  .ico-btn { width:28px; height:28px; border-radius:7px; border:1px solid var(--line); background:var(--bg-2); color:var(--ink-faint);
+    cursor:pointer; padding:0; font-size:14px; line-height:1; display:inline-flex; align-items:center; justify-content:center;
+    vertical-align:middle; margin-left:5px; transition:color .15s,border-color .15s,transform .08s; }
+  .ico-btn:hover { border-color:var(--brass); color:var(--brass-2); }
+  .ico-btn:active { transform:translateY(1px); }
+  .fav-btn.on { color:var(--brass-2); border-color:rgba(227,192,116,.5); background:rgba(227,192,116,.08); }
+  .note-btn.on { color:var(--amber); border-color:rgba(239,154,60,.5); background:var(--amber-glow); }
+  .exp-spacer { display:inline-block; width:26px; margin-left:5px; vertical-align:middle; }
+
+  /* basics-only bar */
+  .basicsbar { max-width:1320px; margin:0 auto 6px; padding:9px 14px; display:flex; align-items:center; justify-content:space-between;
+    gap:14px; font-size:12.5px; color:var(--ink-dim); background:var(--bg-2); border:1px solid var(--line-soft); border-radius:9px; }
+  .basicsbar b { color:var(--ink); }
+  .basicsbar button { padding:6px 12px; font-size:12.5px; }
+
+  /* favorites / build planner panel */
+  .favpanel { max-width:1320px; margin:4px auto 18px; padding:14px 16px 16px; background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); }
+  .favpanel-head { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:10px; }
+  .fp-title { font-family:var(--display); font-size:18px; color:var(--brass-2); }
+  .fp-hint { font-size:11.5px; color:var(--ink-faint); }
+  .fav-card { border:1px solid var(--line-soft); border-radius:11px; background:var(--bg-2); margin-top:9px; overflow:hidden; }
+  .fav-card.open { border-color:rgba(239,154,60,.4); }
+  .fav-head { display:flex; align-items:center; gap:12px; padding:10px 12px; }
+  .fav-head .exp-btn.fav-exp { flex:none; }
+  .fav-card.open .fav-exp { transform:rotate(90deg); color:var(--amber); border-color:rgba(239,154,60,.5); }
+  .fav-head .icon { width:34px; height:34px; }
+  .fav-head .nm { flex:none; min-width:160px; }
+  .cq-label { font-size:12px; color:var(--ink-dim); display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .cq-input { font-family:var(--mono); font-size:13px; text-align:right; color:var(--brass-2); background:var(--panel); border:1px solid var(--line);
+    border-radius:7px; padding:6px 9px; width:64px; outline:none; }
+  .cq-input:focus { border-color:var(--brass); box-shadow:0 0 0 2px rgba(203,164,90,.18); }
+  .fav-summary { margin-left:auto; font-family:var(--mono); font-size:13px; color:var(--ink-dim); white-space:nowrap; }
+  .fav-summary b { color:var(--amber); font-size:15px; }
+  .fav-body { border-top:1px solid var(--line-soft); padding:10px 14px 14px; background:var(--drawer-bg); }
+  .fav-tree { margin-bottom:12px; }
+  .tnode { display:grid; grid-template-columns:1fr auto 120px 130px 168px; align-items:center; gap:10px;
+    padding:6px 6px; border-bottom:1px solid var(--line-soft); font-size:13px; }
+  .tname { display:flex; align-items:center; gap:8px; min-width:0; }
+  .tname>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ntag { font-family:var(--mono); font-size:10px; letter-spacing:.06em; padding:2px 7px; border-radius:999px; border:1px solid; white-space:nowrap; justify-self:start; }
+  .ntag.craft { color:var(--amber); border-color:rgba(239,154,60,.45); background:var(--amber-glow); }
+  .ntag.buy { color:var(--steel); border-color:rgba(121,178,207,.4); background:var(--steel-glow); }
+  .ntag.have { color:var(--have); border-color:rgba(120,190,130,.45); background:rgba(120,190,130,.1); }
+  .ntag.recipe { color:var(--brass-2); border-color:rgba(203,164,90,.45); background:rgba(203,164,90,.1); }
+  .recipe-ic { font-size:13px; width:24px; text-align:center; flex:none; }
+  /* recipe variant selector */
+  .recipe-pick { display:flex; flex-direction:column; gap:7px; margin:2px 0 12px; }
+  .rp-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:7px 10px; border:1px solid var(--line-soft); border-radius:9px; background:var(--bg-2); }
+  .rp-row.sel { border-color:rgba(239,154,60,.5); background:var(--amber-glow); }
+  .rp-row label.rp-main { display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12.5px; color:var(--ink); }
+  .rp-row .rp-meta { font-family:var(--mono); font-size:11px; color:var(--ink-faint); }
+  .rp-row .rp-cost { margin-left:auto; font-family:var(--mono); font-size:12.5px; color:var(--brass-2); white-space:nowrap; }
+  .rp-row .rp-cost b { color:var(--amber); }
+  .rp-rec { display:flex; align-items:center; gap:5px; font-size:10.5px; color:var(--ink-faint); }
+  .rp-rec input { font-family:var(--mono); font-size:12px; text-align:right; color:var(--brass-2); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:3px 7px; width:90px; outline:none; }
+  .rp-rec input:focus { border-color:var(--brass); box-shadow:0 0 0 2px rgba(203,164,90,.18); }
+  .rt-use { font-size:11px; color:var(--ink-dim); cursor:pointer; display:inline-flex; align-items:center; gap:5px; margin-left:10px; }
+  .rt-auto { display:inline-flex; margin:0 0 8px; padding:5px 9px; border:1px solid var(--line-soft); border-radius:8px; background:var(--bg-2); }
+  .rt-recprice { font-family:var(--mono); font-size:12.5px; text-align:right; color:var(--brass-2); background:var(--bg-2); border:1px solid var(--line); border-radius:6px; padding:3px 7px; width:110px; outline:none; }
+  .rt-recprice:focus { border-color:var(--brass); box-shadow:0 0 0 2px rgba(203,164,90,.18); }
+  .ntag.miss { color:var(--danger); border-color:rgba(216,105,78,.5); background:rgba(216,105,78,.1); }
+  .tneed { font-family:var(--mono); font-size:12.5px; color:var(--ink); text-align:right; }
+  .tneed b { color:var(--brass-2); }
+  .tdim { color:var(--ink-faint); font-size:11px; }
+  .tnode .icon-sm { width:24px; height:24px; border-radius:6px; border:1px solid var(--line); background:var(--icon-bg); padding:2px; flex:none; object-fit:contain; }
+  .tnode.info { opacity:.55; }
+  .tcaret { width:18px; height:18px; flex:none; border:1px solid var(--line); background:var(--bg-2); color:var(--ink-dim);
+    border-radius:5px; cursor:pointer; padding:0; font-size:9px; line-height:1; display:inline-flex; align-items:center; justify-content:center; transition:transform .15s,color .15s; }
+  .tcaret:hover { color:var(--brass-2); border-color:var(--brass); }
+  .tcaret.open { transform:rotate(90deg); color:var(--amber); border-color:rgba(239,154,60,.5); }
+  .tcaret-spacer { display:inline-block; width:18px; flex:none; }
+  .town { justify-self:end; display:flex; flex-direction:column; align-items:flex-end; gap:3px; }
+  .town .tin { font-size:10px; color:var(--ink-faint); display:flex; align-items:center; gap:5px; }
+  .fprice-input,.fown-input { font-family:var(--mono); font-size:12px; text-align:right; background:var(--panel); border:1px solid var(--line);
+    border-radius:6px; padding:3px 6px; width:62px; outline:none; }
+  .fprice-input { color:var(--brass-2); }
+  .fown-input { color:var(--steel); }
+  .fprice-input:focus { border-color:var(--brass); box-shadow:0 0 0 2px rgba(203,164,90,.18); }
+  .fown-input:focus { border-color:var(--steel); box-shadow:0 0 0 2px var(--steel-glow); }
+  .tcost { font-family:var(--mono); font-size:12.5px; text-align:right; color:var(--ink); display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+  .tcost>b { color:var(--brass-2); }
+  .tprices { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; font-size:10.5px; color:var(--ink-faint); }
+  .tprices .pp { white-space:nowrap; }
+  .tprices .pp.win { color:var(--amber); }
+  .fav-still { color:var(--ink-dim); }
+  .fav-still b { color:var(--steel); }
+  .fav-expected { color:var(--ink-faint); }
+
+  /* theme switch */
+  .theme-switch { display:inline-flex; align-items:center; cursor:pointer; user-select:none; }
+  .theme-switch input { position:absolute; opacity:0; width:0; height:0; }
+  .ts-track { width:48px; height:26px; border-radius:999px; background:var(--bg-2); border:1px solid var(--line);
+    position:relative; display:inline-block; transition:background .2s,border-color .2s; }
+  .ts-thumb { position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; font-size:11px; line-height:1;
+    background:linear-gradient(180deg,var(--brass-2),var(--brass)); color:#1a1206; display:flex; align-items:center; justify-content:center;
+    transition:left .2s; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+  .theme-switch input:checked + .ts-track .ts-thumb { left:26px; }
+  .theme-switch input:focus-visible + .ts-track { box-shadow:0 0 0 3px rgba(203,164,90,.35); }
+
+  @media (max-width:1000px){ .topbar-inner{grid-template-columns:1fr;} .brand .mark{display:none;} td.cat-col,.ledger th.cat-h{display:none;} .ledger thead th{top:0;position:static;}
+    .tnode{grid-template-columns:1fr auto; row-gap:4px;} .town,.tcost,.tneed{justify-self:start;text-align:left;} .fav-head{flex-wrap:wrap;} .fav-summary{margin-left:0;} }
+</style>
+<script id="theme-boot">(function(){try{if(localStorage.getItem("lu4-theme")==="light")document.documentElement.classList.add("light");}catch(e){}})();</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="mark">Lu4</span>
+        <div>
+          <h1>The Artisan's <b>Ledger</b></h1>
+          <span class="sub">Craft&nbsp;vs&nbsp;Buy · Materials &amp; B/A Gear</span>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="field"><span class="ic">⌕</span><input type="search" id="search" placeholder="Search…" autocomplete="off"></div>
+        <div class="field"><select id="filter-kind"><option value="">All types</option></select></div>
+        <div class="field"><select id="filter-cat"><option value="">All categories</option></select></div>
+        <div class="field"><select id="filter-grade"><option value="">All grades</option></select></div>
+        <div class="field"><select id="filter-type">
+          <option value="">Any status</option>
+          <option value="craft">Craftable only</option>
+          <option value="raw">Raw only</option>
+          <option value="cheaper-craft">Cheaper to craft</option>
+          <option value="missing">Missing price</option>
+        </select></div>
+        <label class="toggle"><input type="checkbox" id="editmode"> Edit qty</label>
+      </div>
+      <div class="actions">
+        <label class="theme-switch" title="Toggle light / dark theme">
+          <input type="checkbox" id="theme-toggle">
+          <span class="ts-track"><span class="ts-thumb" id="theme-thumb">☾</span></span>
+        </label>
+        <button class="ghost" id="reset-edits" title="Discard all edits saved in this browser and reload baked-in data">Reset edits</button>
+        <button class="ghost" id="copy-json" title="Copy the data array as JSON">Copy JSON</button>
+        <button class="save" id="save" title="Download lu4-recipes.json with your current prices">Save prices (JSON) <span class="dot"></span></button>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <main>
+    <section id="favpanel" class="favpanel" style="display:none">
+      <div class="favpanel-head">
+        <span class="fp-title">★ Favorites &amp; build planner</span>
+        <span class="fp-hint">Set a craft quantity, expand to plan materials, enter what you own.</span>
+      </div>
+      <div id="favlist"></div>
+    </section>
+
+    <div id="basicsbar" class="basicsbar" style="display:none">
+      <span>Showing <b>basic crafting materials</b> only. Search or pick a filter to reach weapons, armor, jewels &amp; their parts.</span>
+      <button class="ghost" id="toggle-all" type="button">Show all items</button>
+    </div>
+
+    <table class="ledger">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="cat-h">Category</th>
+          <th class="num">Buy price</th>
+          <th class="num">Owned</th>
+          <th class="num">Effective cost</th>
+          <th class="mid">Decision</th>
+          <th class="mid">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty-state" id="empty" style="display:none">No items match your filters.</div>
+  </main>
+
+  <footer>
+    <div class="legend">
+      <span><i class="swatch" style="background:var(--amber)"></i> Cheaper to craft</span>
+      <span><i class="swatch" style="background:var(--steel)"></i> Cheaper to buy</span>
+      <span><i class="swatch" style="background:var(--danger)"></i> Price missing</span>
+    </div>
+    Edit any <code>Buy price</code> (shorthand <code>k</code>/<code>kk</code>/<code>kkk</code>, e.g. <code>3.5kk</code>). Craft cost is computed recursively as
+    <code>Σ(effective cost × qty) ÷ yield</code>, taking the cheaper of buy vs craft per sub-item. For gear with multiple recipes, the cheapest
+    <b>expected</b> cost (materials ÷ success rate) is used; both materials-only and expected figures are shown. Adena is modelled at 1/unit.
+    This page is <b>standalone</b> — the data is baked in, so it opens with a plain double-click (no server needed). The reusable source files
+    <code>lu4-recipes.json</code> (items, recipes, prices) and <code>lu4-icons.json</code> (icons) remain the source of truth and are re-inlined by <code>build/build.mjs</code>.
+    Your edits (prices, favorites, owned, notes) <b>auto-save in this browser</b> and survive a refresh. To make them <b>permanent / portable</b>, click <b>Save prices (JSON)</b>,
+    replace <code>lu4-recipes.json</code> with the download, then rebuild. <b>Reset edits</b> clears the browser copy. Data from masterwork.wiki (Lu4).
+  </footer>
+</div>
+
+<div id="toast"></div>
+<div id="calc" class="modal-ov">
+  <div class="modal-box calc-box">
+    <button class="modal-x" id="calc-close" title="Close (Esc)">✕</button>
+    <div class="calc-head" id="calc-head"></div>
+    <div class="calc-price" id="calc-price"></div>
+    <label class="calc-qty-l">Quantity
+      <input id="calc-qty" type="text" inputmode="numeric" placeholder="1" title="A number, or k/kk shorthand (e.g. 2.5k)">
+    </label>
+    <div class="calc-chips">
+      <button class="ghost xs" data-calcq="10">×10</button>
+      <button class="ghost xs" data-calcq="100">×100</button>
+      <button class="ghost xs" data-calcq="1000">×1k</button>
+      <button class="ghost xs" data-calcq="10000">×10k</button>
+    </div>
+    <div class="calc-total-row"><span>Total</span><b id="calc-total">—</b></div>
+  </div>
+</div>
+<div id="loaderr" class="loaderr">
+  <div class="loaderr-box">
+    <h2>Couldn’t load the data files</h2>
+    <p>This tool reads its data from two separate files in the same folder —
+      <code>lu4-recipes.json</code> and <code>lu4-icons.json</code>. Browsers block
+      <code>file://</code> data loads, so it must be opened through a small local web server:</p>
+    <pre>cd "folder containing these files"
+npx serve        <span># or:</span>  python -m http.server</pre>
+    <p>…then open the printed <code>http://localhost…</code> address. In VS Code, the
+      “Live Preview” extension works too. (Data is kept in separate JSON for reuse, so this
+      page is no longer a single double‑click file.)</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Data source of truth is two reusable JSON files: lu4-recipes.json (items/recipes/prices)
+  // and lu4-icons.json (id -> base64 icon). build.mjs INLINES them into INLINE_DATA below to
+  // produce the standalone, double-clickable deliverable. If left null (the raw template, opened
+  // under a dev server) the page falls back to fetching the two files at runtime.
+  var INLINE_DATA = null; /*__LU4_DATA__*/
+  var DATA_URL = "lu4-recipes.json", ICONS_URL = "lu4-icons.json";
+
+  function boot() {
+    if (INLINE_DATA && INLINE_DATA.recipes) { start(INLINE_DATA.recipes, INLINE_DATA.icons || {}); return; }
+    Promise.all([
+      fetch(DATA_URL).then(function (r) { if (!r.ok) throw new Error(DATA_URL); return r.json(); }),
+      fetch(ICONS_URL).then(function (r) { if (!r.ok) throw new Error(ICONS_URL); return r.json(); })
+    ]).then(function (res) { start(res[0], res[1]); })
+      .catch(function (e) { console.error(e); document.getElementById("loaderr").style.display = "flex"; });
+  }
+
+  function start(DATA, ICONS) {
+    // Live persistence layer: your edits (price + fav/owned/note/craftQty + edited recipe qty)
+    // auto-save to localStorage so a plain refresh keeps them. The Save/rebuild path still
+    // bakes values permanently into the JSON file. localStorage is applied OVER the baked data.
+    var LS_KEY = "lu4-ledger-v1";
+    var editedRecipes = new Set();
+    var persistOK = true;
+
+    // normalize: support both the old single-recipe shape and the new recipes[] shape;
+    // attach icons from the separate icon map by item id.
+    DATA.forEach(function (m) {
+      if (!m.recipes) {
+        m.recipes = (m.craftable && m.recipe && m.recipe.length)
+          ? [{ name: "base", successRate: 100, yield: m.yield || 1, components: m.recipe }] : [];
+      }
+      m.recipes.forEach(function (r) {
+        if (r.successRate == null) r.successRate = 100; if (!r.yield) r.yield = 1;
+        r.recipePrice = (typeof r.recipePrice === "number" && r.recipePrice > 0) ? r.recipePrice : 0; // recipe-book cost (per craft, consumed recipes only)
+        r.recipeOwned = (typeof r.recipeOwned === "number" && r.recipeOwned > 0) ? r.recipeOwned : 0; // recipe books on hand (consumed recipes only)
+      });
+      m.craftable = m.recipes.length > 0;
+      if (!m.type) m.type = "Material";
+      // user-planning fields, persisted via localStorage (live) + Save JSON -> rebuild (permanent)
+      m.fav = m.fav === true;
+      m.owned = (typeof m.owned === "number" && m.owned > 0) ? m.owned : 0;
+      m.note = (typeof m.note === "string") ? m.note : "";
+      m.craftQty = (typeof m.craftQty === "number" && m.craftQty > 0) ? m.craftQty : 1;
+      m.chosenRecipe = (typeof m.chosenRecipe === "number" && m.chosenRecipe >= 0 && m.chosenRecipe < m.recipes.length) ? m.chosenRecipe : null; // null = auto/cheapest
+      m.icon = (ICONS && ICONS[m.id]) || "";
+    });
+
+    // apply saved overrides from the browser on top of the baked-in data
+    (function applyOverrides() {
+      var ov;
+      try { ov = JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { persistOK = false; return; }
+      DATA.forEach(function (m) {
+        var r = ov[m.id]; if (!r) return;
+        if (typeof r.price === "number") m.price = r.price;
+        if (typeof r.owned === "number") m.owned = r.owned;
+        if (typeof r.note === "string") m.note = r.note;
+        if (r.fav) m.fav = true;
+        if (typeof r.craftQty === "number" && r.craftQty > 0) m.craftQty = r.craftQty;
+        if (r.recipes && r.recipes.length) {
+          m.recipes = r.recipes;
+          m.recipes.forEach(function (rc) { if (rc.successRate == null) rc.successRate = 100; if (!rc.yield) rc.yield = 1; if (typeof rc.recipePrice !== "number" || rc.recipePrice < 0) rc.recipePrice = 0; if (typeof rc.recipeOwned !== "number" || rc.recipeOwned < 0) rc.recipeOwned = 0; });
+          m.craftable = m.recipes.length > 0;
+          editedRecipes.add(m.id);
+        }
+        if (typeof r.chosenRecipe === "number" && r.chosenRecipe >= 0 && r.chosenRecipe < m.recipes.length) m.chosenRecipe = r.chosenRecipe;
+      });
+    })();
+
+    // write the current edit state back to the browser (debounced)
+    var saveTimer = null;
+    function persist() { if (saveTimer) clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 300); }
+    function persistNow() {
+      try {
+        var o = {};
+        DATA.forEach(function (m) {
+          var r = {};
+          if (m.price > 0) r.price = m.price;
+          if (m.owned > 0) r.owned = m.owned;
+          if (m.note) r.note = m.note;
+          if (m.fav) r.fav = true;
+          if (m.craftQty && m.craftQty !== 1) r.craftQty = m.craftQty;
+          if (m.chosenRecipe != null) r.chosenRecipe = m.chosenRecipe;
+          if (editedRecipes.has(m.id)) r.recipes = m.recipes;
+          if (Object.keys(r).length) o[m.id] = r;
+        });
+        localStorage.setItem(LS_KEY, JSON.stringify(o));
+        persistOK = true;
+      } catch (e) { persistOK = false; }
+    }
+
+  var byId = new Map();
+  DATA.forEach(function (m) { byId.set(m.id, m); });
+  var ROWS = DATA.filter(function (m) { return m.type !== "Currency"; }); // hide Adena from the ledger
+
+  // "basic" crafting materials: the well-categorized inputs (Ore, Crystal, Gemstone,
+  // Leather/Cloth, Bone, Reagent, Fuel, Alloy, Varnish, Mold, Frame, Misc). Gear and the
+  // catch-all "Material" parts (named blades/edges/gemstones) are hidden until you search/filter.
+  function isBasic(m) { return m.type === "Material" && m.category !== "Material"; }
+  // a recipe book is consumed (bought & used up per craft) only for finished gear; material
+  // recipes (e.g. Animal Bone -> Coarse Bone Powder) are permanent/free — no cost, nothing to own.
+  function recipeConsumed(m) { return !!m && (m.type === "Weapon" || m.type === "Armor" || m.type === "Jewel"); }
+  var showAll = false; // override that reveals non-basic items even with no active filter
+
+  var dirty = false;
+  function markDirty() { if (!dirty) { dirty = true; document.body.classList.add("dirty"); } }
+
+  function fmt(n) { if (n == null || isNaN(n)) return "—"; return Math.round(n).toLocaleString("en-US"); }
+  function parsePrice(str) {
+    if (str == null) return 0;
+    var s = String(str).trim().toLowerCase().replace(/[, ]/g, "");
+    if (s === "") return 0;
+    var m = s.match(/^(\d*\.?\d+)(k*)$/);
+    if (!m) { var f = parseFloat(s); return isFinite(f) ? Math.max(0, f) : 0; }
+    var val = parseFloat(m[1]) * Math.pow(1000, m[2].length);
+    return isFinite(val) ? Math.max(0, Math.round(val)) : 0;
+  }
+  // quantity entry: a leading "+" adds to the current value (e.g. "+50" on 100 -> 150); otherwise overwrite
+  function applyQtyAdd(current, raw) {
+    raw = String(raw == null ? "" : raw).trim();
+    var add = raw.charAt(0) === "+";
+    if (add) raw = raw.slice(1);
+    var n = parseInt(raw.replace(/[^\d]/g, ""), 10);
+    if (!isFinite(n) || n < 0) n = 0;
+    return add ? Math.max(0, (current || 0) + n) : n;
+  }
+
+  // ---- cost engine: recursive, memoized, cycle-guarded; multiple recipes; dual cost ----
+  var memoMat = new Map(), memoAdj = new Map();
+  function recompute() { memoMat = new Map(); memoAdj = new Map(); }
+  function craftCost(id, mode, stack) {
+    var m = byId.get(id);
+    if (!m || !m.recipes || !m.recipes.length) return null;
+    if (stack.has(id)) return null;
+    var memo = (mode === "adj") ? memoAdj : memoMat;
+    if (memo.has(id)) return memo.get(id);
+    stack.add(id);
+    var best = null, consumed = recipeConsumed(m);
+    for (var ri = 0; ri < m.recipes.length; ri++) {
+      if (m.chosenRecipe != null && ri !== m.chosenRecipe) continue; // honor a user-picked variant
+      var r = m.recipes[ri], sum = (consumed ? (r.recipePrice || 0) : 0), ok = true; // recipe-book cost only for consumed (gear) recipes
+      for (var i = 0; i < r.components.length; i++) {
+        var e = effectiveCost(r.components[i].id, mode, stack);
+        if (e == null) { ok = false; break; }
+        sum += e * r.components[i].qty;
+      }
+      if (!ok) continue;
+      var cost = sum / (r.yield || 1);
+      if (mode === "adj") cost = cost / ((r.successRate || 100) / 100);
+      if (best == null || cost < best) best = cost;
+    }
+    stack.delete(id);
+    memo.set(id, best);
+    return best;
+  }
+  function effectiveCost(id, mode, stack) {
+    var m = byId.get(id);
+    if (!m) return null;
+    if (m.type === "Currency") return m.price > 0 ? m.price : 1;
+    var price = (m.price > 0) ? m.price : null;
+    var cc = m.craftable ? craftCost(id, mode, stack || new Set()) : null;
+    if (price != null && cc != null) return Math.min(price, cc);
+    if (price != null) return price;
+    return cc;
+  }
+  function recipeCost(r, consumed) {
+    var rp = consumed ? (r.recipePrice || 0) : 0; // recipe-book cost only for consumed (gear) recipes
+    var sm = rp, om = true, sa = rp, oa = true;
+    for (var j = 0; j < r.components.length; j++) {
+      var c = r.components[j];
+      var em = effectiveCost(c.id, "mat", new Set());
+      var ea = effectiveCost(c.id, "adj", new Set());
+      if (em == null) om = false; else sm += em * c.qty;
+      if (ea == null) oa = false; else sa += ea * c.qty;
+    }
+    var matT = om ? sm / (r.yield || 1) : null;
+    var adjBase = oa ? sa / (r.yield || 1) : null;
+    var adjT = adjBase != null ? adjBase / ((r.successRate || 100) / 100) : null;
+    return { mat: matT, adj: adjT };
+  }
+  function decide(m) {
+    var price = (m.price > 0) ? m.price : null;
+    var mat = m.craftable ? craftCost(m.id, "mat", new Set()) : null;
+    var adj = m.craftable ? craftCost(m.id, "adj", new Set()) : null;
+    if (!m.craftable) return { kind: price != null ? "raw" : "miss", eff: price, price: price, mat: null, adj: null };
+    if (adj == null && price == null) return { kind: "miss", eff: null, price: price, mat: mat, adj: null };
+    if (adj == null) return { kind: "buy", eff: price, price: price, mat: mat, adj: null, partial: true };
+    if (price == null) return { kind: "craft", eff: adj, price: null, mat: mat, adj: adj };
+    if (adj < price) return { kind: "craft", eff: adj, price: price, mat: mat, adj: adj, saving: price - adj };
+    return { kind: "buy", eff: price, price: price, mat: mat, adj: adj, saving: adj - price };
+  }
+
+  // ---- rendering ----
+  var rowsEl = document.getElementById("rows");
+  var emptyEl = document.getElementById("empty");
+  var openSet = new Set();
+  var noteOpen = new Set();
+  var expandAllSet = new Set(); // drawers showing the fully-expanded (to raw) recipe tree
+  var search = "", fKind = "", fCat = "", fGrade = "", fType = "";
+
+  function anyFilterActive() { return !!(search || fKind || fCat || fGrade || fType); }
+  function matches(m) {
+    // default view: only basic materials, unless a filter/search is active or "show all" is on
+    if (!anyFilterActive() && !showAll && !isBasic(m)) return false;
+    if (search && m.name.toLowerCase().indexOf(search) === -1) return false;
+    if (fKind && m.type !== fKind) return false;
+    if (fCat && m.category !== fCat) return false;
+    if (fGrade && m.grade !== fGrade) return false;
+    if (fType === "craft" && !m.craftable) return false;
+    if (fType === "raw" && m.craftable) return false;
+    if (fType === "cheaper-craft" || fType === "missing") {
+      var d = decide(m);
+      if (fType === "cheaper-craft" && d.kind !== "craft") return false;
+      if (fType === "missing" && d.kind !== "miss" && !d.partial) return false;
+    }
+    return true;
+  }
+  function iconHTML(m, cls) {
+    if (m.icon) return '<img class="' + cls + '" src="' + m.icon + '" alt="" loading="lazy">';
+    return '<span class="' + cls + ' icon empty">◆</span>';
+  }
+  function effCellHTML(m, d) {
+    if (d.eff == null) return '<span class="eff miss-text">—</span>';
+    var sub = "";
+    if (m.craftable && d.adj != null && d.price != null) {
+      var craftBit = "craft " + fmt(d.adj);
+      if (d.mat != null && Math.round(d.mat) !== Math.round(d.adj)) craftBit += " (mat " + fmt(d.mat) + ")";
+      sub = '<span class="sub">buy ' + fmt(d.price) + ' · ' + craftBit + '</span>';
+    } else if (m.craftable && d.adj != null && d.price == null) {
+      sub = '<span class="sub">craft' + (d.mat != null && Math.round(d.mat) !== Math.round(d.adj) ? " · mat " + fmt(d.mat) : "") + '</span>';
+    }
+    return '<span class="eff">' + fmt(d.eff) + sub + '</span>';
+  }
+  function badgeHTML(d) {
+    if (d.kind === "craft") return '<span class="badge craft">⚒ craft</span>' + (d.saving ? '<span class="save-amt">save <b>' + fmt(d.saving) + '</b></span>' : '');
+    if (d.kind === "buy") return '<span class="badge buy">🛒 buy</span>' + (d.saving ? '<span class="save-amt">save <b>' + fmt(d.saving) + '</b></span>' : '') + (d.partial ? '<span class="save-amt miss-text">recipe incomplete</span>' : '');
+    if (d.kind === "raw") return '<span class="badge raw">raw</span>';
+    return '<span class="badge miss">price missing</span>';
+  }
+
+  function noteFieldHTML(m) {
+    var open = noteOpen.has(m.id) || (m.note && m.note.length);
+    if (!open) return '';
+    return '<div class="note-wrap"><span class="note-ic">🗒</span><input class="note-input" type="text" ' +
+      'placeholder="note — last seller, where to farm, …" value="' + esc(m.note || '') + '" data-note="' + m.id + '"></div>';
+  }
+  function buildRow(m) {
+    var d = decide(m);
+    var tr = document.createElement("tr");
+    tr.className = "row" + (openSet.has(m.id) ? " open" : "");
+    tr.dataset.id = m.id;
+    var kindChip = (m.type && m.type !== "Material") ? '<span class="kind ' + m.type + '">' + esc(m.type) + '</span>' : '';
+    var hasNote = !!(m.note && m.note.length);
+    tr.innerHTML =
+      '<td><div class="cell-item">' + iconHTML(m, "icon") +
+        '<div class="nm"><span class="name">' + esc(m.name) + '</span>' +
+        '<span class="meta"><span class="grade">' + esc(m.grade) + '</span>' + kindChip + '</span>' +
+        noteFieldHTML(m) + '</div></div></td>' +
+      '<td class="cat-col">' + esc(m.category) + '</td>' +
+      '<td class="num"><span class="price-wrap"><input class="price-input' + (m.price > 0 ? '' : ' zero') +
+        '" type="text" inputmode="numeric" value="' + (m.price > 0 ? m.price : '') + '" placeholder="0" data-price="' + m.id + '"></span></td>' +
+      '<td class="num"><input class="owned-input' + (m.owned > 0 ? '' : ' zero') +
+        '" type="text" inputmode="numeric" value="' + (m.owned > 0 ? m.owned : '') + '" placeholder="0" title="Set a number, or +N to add to current (e.g. +50)" data-owned="' + m.id + '"></td>' +
+      '<td class="num">' + effCellHTML(m, d) + '</td>' +
+      '<td class="mid">' + badgeHTML(d) + '</td>' +
+      '<td class="actions-col">' +
+        '<button class="ico-btn fav-btn' + (m.fav ? ' on' : '') + '" data-fav="' + m.id + '" title="Favorite / add to planner">' + (m.fav ? '★' : '☆') + '</button>' +
+        '<button class="ico-btn note-btn' + (hasNote ? ' on' : '') + '" data-notebtn="' + m.id + '" title="Note">🗒</button>' +
+        (m.price > 0 ? '<button class="ico-btn calc-btn" data-calc="' + m.id + '" title="Price calculator">🧮</button>' : '') +
+        (m.craftable ? '<button class="exp-btn" data-exp="' + m.id + '">▶</button>' : '<span class="exp-spacer"></span>') +
+      '</td>';
+    return tr;
+  }
+
+  function drawerRow(m) {
+    var tr = document.createElement("tr");
+    tr.className = "drawer";
+    var td = document.createElement("td"); td.colSpan = 7;
+    var inner = document.createElement("div"); inner.className = "drawer-inner";
+    var expanded = expandAllSet.has(m.id);
+    var bar = document.createElement("div"); bar.className = "drawer-bar";
+    bar.innerHTML = '<button class="ghost xs" data-expall="' + m.id + '">' + (expanded ? '⤡ Collapse sub-recipes' : '⤢ Expand all to raw materials') + '</button>';
+    inner.appendChild(bar);
+    inner.appendChild(recipeTable(m, new Set(), expanded));
+    td.appendChild(inner); tr.appendChild(td);
+    return tr;
+  }
+
+  function recipeTable(m, seen, autoExpand) {
+    var box = document.createElement("div");
+    box.className = "recipe";
+    var d = decide(m);
+    var editing = document.body.classList.contains("editing");
+    var price = d.price;
+
+    var consumed = recipeConsumed(m);
+    var variantsHtml = m.recipes.map(function (r, ridx) {
+      var rc = recipeCost(r, consumed);
+      var sr = r.successRate || 100;
+      var rows = r.components.map(function (c, i) {
+        var cm = byId.get(c.id);
+        var name = cm ? cm.name : ("#" + c.id);
+        var unit = effectiveCost(c.id, "adj", new Set());
+        var line = unit != null ? unit * c.qty : null;
+        var craftable = cm && cm.craftable;
+        var icon = cm ? iconHTML(cm, "icon-sm") : '<span class="icon-sm icon empty">◆</span>';
+        var nameHtml = craftable ? '<span class="sub-link" data-drill="' + c.id + '">' + esc(name) + '</span>' : esc(name);
+        var unitHtml = unit != null ? fmt(unit) : '<span class="miss-text">missing</span>';
+        var lineHtml = line != null ? fmt(line) : '<span class="miss-text">—</span>';
+        var qtyHtml = editing
+          ? '<input class="qty-input" type="text" inputmode="numeric" value="' + c.qty + '" data-qtyrec="' + m.id + '" data-ridx="' + ridx + '" data-qtyidx="' + i + '">'
+          : c.qty.toLocaleString("en-US");
+        return '<tr><td><span class="ci ' + (craftable ? 'craftable' : '') + '">' + icon + nameHtml +
+          (cm && cm.grade && cm.type !== 'Currency' ? '<span class="tag">' + esc(cm.grade) + '</span>' : '') + '</span></td>' +
+          '<td class="num">' + qtyHtml + '</td><td class="num">' + unitHtml + '</td><td class="num">' + lineHtml + '</td></tr>';
+      }).join("");
+
+      var foot =
+        (consumed ?
+          '<tr class="foot"><td class="lbl">📜 Recipe price (per craft)</td><td></td>' +
+          '<td class="num">own <input class="owned-input' + (r.recipeOwned > 0 ? '' : ' zero') + '" type="text" inputmode="numeric" value="' + (r.recipeOwned > 0 ? r.recipeOwned : '') + '" placeholder="0" title="Recipe books you own — a number, or +N to add" data-recowned="' + m.id + '" data-ridx="' + ridx + '"></td>' +
+          '<td class="num"><input class="rt-recprice" type="text" inputmode="numeric" value="' + (r.recipePrice > 0 ? r.recipePrice : '') + '" placeholder="0" data-recprice="' + m.id + '" data-ridx="' + ridx + '"></td></tr>'
+          : '') +
+        '<tr class="foot total"><td class="lbl">Materials total' + (r.yield > 1 ? ' ÷ ' + r.yield : '') + '</td><td></td><td></td><td class="num">' +
+          (rc.mat != null ? fmt(rc.mat) : '<span class="miss-text">—</span>') + '</td></tr>' +
+        (sr < 100 ? '<tr class="foot"><td class="lbl">Expected ÷ ' + sr + '% success</td><td></td><td></td><td class="num">' +
+          (rc.adj != null ? fmt(rc.adj) : '<span class="miss-text">—</span>') + '</td></tr>' : '') +
+        '<tr class="foot"><td class="lbl">Buy price</td><td></td><td></td><td class="num">' + (price != null ? fmt(price) : '—') + '</td></tr>';
+
+      var rvCls = "buy", rv;
+      if (rc.adj == null) { rvCls = "miss"; rv = "missing component prices"; }
+      else if (price == null) { rvCls = "craft"; rv = "craft cost " + fmt(rc.adj) + (sr < 100 ? " (expected)" : ""); }
+      else if (rc.adj < price) { rvCls = "craft"; rv = "CRAFT cheaper — save " + fmt(price - rc.adj); }
+      else { rvCls = "buy"; rv = "BUY cheaper — save " + fmt(rc.adj - price); }
+
+      var useRadio = (m.recipes.length > 1)
+        ? '<label class="rt-use"><input type="radio" name="rtu-' + m.id + '" ' + (m.chosenRecipe === ridx ? 'checked' : '') + ' data-pickrec="' + m.id + '" data-ridx="' + ridx + '"> use this</label>'
+        : '';
+      var label = (m.recipes.length > 1 ? "Recipe " + (ridx + 1) : "Recipe") + " · " + sr + "% success" + (r.yield > 1 ? " · yields " + r.yield : "");
+      return '<div class="recipe-variant"><div class="recipe-head">' + esc(label) + useRadio + '</div>' +
+        '<table class="ctab"><thead><tr><th>Component</th><th class="num">Qty</th><th class="num">Unit cost</th><th class="num">Line cost</th></tr></thead>' +
+        '<tbody>' + rows + foot + '</tbody></table>' +
+        '<div class="verdict ' + rvCls + '"><span class="pill">' + rv + '</span></div></div>';
+    }).join("");
+
+    var vCls = d.kind === "craft" ? "craft" : (d.kind === "miss" ? "miss" : "buy");
+    var vText;
+    if (d.kind === "miss") vText = "Price missing — cannot compute craft cost";
+    else if (d.kind === "craft") vText = "Cheaper to CRAFT" + (price != null ? " — save " + fmt(d.saving) : "") + (d.adj != null && d.mat != null && Math.round(d.adj) !== Math.round(d.mat) ? " · materials " + fmt(d.mat) + ", expected " + fmt(d.adj) : "");
+    else vText = "Cheaper to BUY" + (d.saving ? " — save " + fmt(d.saving) : "") + (d.partial ? " (recipe has missing prices)" : "");
+
+    var autoCtl = (m.recipes.length > 1)
+      ? '<label class="rt-use rt-auto"><input type="radio" name="rtu-' + m.id + '" ' + (m.chosenRecipe == null ? 'checked' : '') + ' data-pickrec="' + m.id + '" data-ridx="auto"> Auto — use cheapest</label>'
+      : '';
+    box.innerHTML = (m.recipes.length > 1 ? '<div class="verdict ' + vCls + ' overall"><span class="pill">★ ' + vText + '</span></div>' + autoCtl : '') + variantsHtml + '<div class="nested"></div>';
+
+    var nested = box.querySelector(".nested");
+    function drillInto(cid, expandChild) {
+      if (seen.has(cid)) return false;
+      if (nested.querySelector('[data-nest="' + cid + '"]')) return false;
+      var cm = byId.get(cid); if (!cm) return false;
+      var ns = new Set(seen); ns.add(m.id);
+      var wrap = document.createElement("div"); wrap.setAttribute("data-nest", cid); wrap.style.marginTop = "10px";
+      var hh = document.createElement("div"); hh.className = "recipe-head"; hh.innerHTML = "↳ " + esc(cm.name);
+      wrap.appendChild(hh); wrap.appendChild(recipeTable(cm, ns, expandChild)); nested.appendChild(wrap);
+      return true;
+    }
+    box.querySelectorAll("[data-drill]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        var cid = +el.getAttribute("data-drill");
+        if (seen.has(cid)) { toast("Recipe cycle — already shown above"); return; }
+        var existing = nested.querySelector('[data-nest="' + cid + '"]');
+        if (existing) { existing.remove(); return; }
+        drillInto(cid, false);
+      });
+    });
+    // full-depth expand: recursively drill every craftable component down to raw materials
+    if (autoExpand) {
+      var done = {};
+      box.querySelectorAll("[data-drill]").forEach(function (el) {
+        var cid = +el.getAttribute("data-drill");
+        if (done[cid]) return; done[cid] = 1;
+        drillInto(cid, true);
+      });
+    }
+    return box;
+  }
+
+  function render() {
+    recompute();
+    var frag = document.createDocumentFragment();
+    var shown = 0;
+    ROWS.forEach(function (m) {
+      if (!matches(m)) return;
+      shown++;
+      frag.appendChild(buildRow(m));
+      if (openSet.has(m.id) && m.craftable) frag.appendChild(drawerRow(m));
+    });
+    rowsEl.innerHTML = "";
+    rowsEl.appendChild(frag);
+    emptyEl.style.display = shown ? "none" : "block";
+    document.getElementById("basicsbar").style.display = (!anyFilterActive() && !showAll) ? "flex" : "none";
+    renderStats();
+    renderFavs();
+  }
+  function renderStats() {
+    var total = ROWS.length, craftable = 0, cheaperCraft = 0, missing = 0;
+    ROWS.forEach(function (m) {
+      if (m.craftable) craftable++;
+      var d = decide(m);
+      if (d.kind === "craft") cheaperCraft++;
+      if (d.kind === "miss" || d.partial) missing++;
+    });
+    document.getElementById("stats").innerHTML =
+      stat(total, "Items") + stat(craftable, "Craftable") + stat(cheaperCraft, "Cheaper to craft") + stat(missing, "Need prices", "warn");
+  }
+  function stat(n, l, cls) { return '<div class="stat ' + (cls || "") + '"><div class="n">' + n + '</div><div class="l">' + l + '</div></div>'; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  // ---- favorites / build planner: MRP-style net-requirements explosion ----
+  var favlistEl = document.getElementById("favlist");
+  var favOpen = new Set();
+  var treeCollapsed = new Set(); // positional paths of folded tree branches in the saved-recipe view
+
+  // pick the recipe variant to use: the user's chosen one if set, else the lowest expected cost
+  function chosenRecipeIndex(m) {
+    if (!m.craftable || !m.recipes.length) return -1;
+    if (m.chosenRecipe != null && m.chosenRecipe < m.recipes.length) return m.chosenRecipe;
+    var bi = 0, bestCost = Infinity;
+    m.recipes.forEach(function (r, i) {
+      var rc = recipeCost(r);
+      var c = (rc.adj != null) ? rc.adj : (rc.mat != null ? rc.mat : null);
+      if (c != null && c < bestCost) { bestCost = c; bi = i; }
+    });
+    return bi;
+  }
+  function cheapestRecipe(m) {
+    var i = chosenRecipeIndex(m);
+    return i < 0 ? null : m.recipes[i];
+  }
+
+  // explode `qtyNeeded` of `id`. The DISPLAY tree always shows a craftable item's recipe (so the
+  // saved recipe is never hidden just because the item also has a buy price). The PURCHASE PLAN
+  // (`shop` + totals) still follows the cheapest buy-vs-craft path: `planning` is true while we're
+  // on that path. Off-plan sub-trees are informational ("what it'd take to craft this instead") and
+  // use a throwaway inventory/shop so they don't corrupt the real plan. Owning an item prunes it.
+  function explode(id, qtyNeeded, ownedLeft, shop, stack, planning) {
+    var m = byId.get(id);
+    var node = { id: id, name: m ? m.name : ("#" + id), m: m, gross: qtyNeeded, owned: 0, net: qtyNeeded,
+      action: "buy", unit: null, lineCost: null, missing: false, children: [],
+      buyUnit: null, craftUnit: null, effUnit: null, inPlan: !!planning };
+    if (!m) { node.missing = true; return node; }
+    var have = ownedLeft[id] || 0;
+    var take = Math.min(have, qtyNeeded);
+    ownedLeft[id] = have - take;
+    node.owned = take; node.net = qtyNeeded - take;
+    if (node.net <= 0) { node.action = "have"; return node; }
+    if (stack.has(id)) { node.action = "cycle"; return node; }
+
+    // per-node price visibility: capture BOTH buy and (success-adjusted) craft unit cost.
+    var d = null;
+    if (m.type === "Currency") { node.buyUnit = (m.price > 0 ? m.price : 1); node.effUnit = node.buyUnit; }
+    else { d = decide(m); node.buyUnit = (m.price > 0) ? m.price : null; node.craftUnit = m.craftable ? d.adj : null; node.effUnit = d.eff; }
+
+    var r = m.craftable ? cheapestRecipe(m) : null;
+    var canCraft = !!r;
+    var craftCheaper = canCraft && (node.buyUnit == null || (node.craftUnit != null && node.craftUnit <= node.buyUnit));
+    node.missing = (!canCraft && node.buyUnit == null);
+    node.action = canCraft ? (craftCheaper ? "craft" : "buy") : "buy";
+    var bought = !craftCheaper; // buy this node rather than craft it
+
+    // purchase accounting: only on the active plan, and only for nodes we actually buy
+    if (planning && bought && !node.missing) {
+      node.unit = node.buyUnit;
+      node.lineCost = node.buyUnit * node.net;
+      var s = shop[id] || (shop[id] = { id: id, name: m.name, qty: 0, cost: 0, price: node.buyUnit });
+      s.qty += node.net; s.cost += node.lineCost;
+    }
+
+    // DISPLAY: always recurse into a craftable item's recipe; children stay on-plan only when we
+    // chose to craft this node (and it was itself on-plan).
+    if (canCraft) {
+      node.crafts = Math.ceil(node.net / (r.yield || 1));
+      node.successRate = r.successRate || 100;
+      node.recipeIndex = chosenRecipeIndex(m);
+      var childPlan = !!planning && craftCheaper;
+      var childOwned = childPlan ? ownedLeft : (function () { var c = {}; for (var k in ownedLeft) c[k] = ownedLeft[k]; return c; })();
+      var childShop = childPlan ? shop : {};
+      stack.add(id);
+      r.components.forEach(function (c) { node.children.push(explode(c.id, node.crafts * c.qty, childOwned, childShop, stack, childPlan)); });
+      stack.delete(id);
+      // the recipe book is a consumed material (one per craft) for gear; owned copies net it out.
+      // material recipes are permanent/free — no recipe line at all.
+      if (recipeConsumed(m) && r.recipePrice > 0) {
+        var rk = "recipe:" + id;
+        var rhave = childOwned[rk] || 0;
+        var rtake = Math.min(rhave, node.crafts);
+        childOwned[rk] = rhave - rtake;
+        var rnet = node.crafts - rtake;
+        var rl = { recipeLine: true, id: rk, name: "Recipe (" + node.successRate + "%)", m: null,
+          gross: node.crafts, owned: rtake, net: rnet, action: rnet > 0 ? "buy" : "have", missing: false, children: [],
+          buyUnit: r.recipePrice, craftUnit: null, effUnit: r.recipePrice, unit: r.recipePrice,
+          lineCost: rnet * r.recipePrice, inPlan: childPlan };
+        node.children.unshift(rl);
+        if (rnet > 0) {
+          var rs = childShop[rk] || (childShop[rk] = { id: rk, name: m.name + " — Recipe " + node.successRate + "%", qty: 0, cost: 0, price: r.recipePrice });
+          rs.qty += rnet; rs.cost += rnet * r.recipePrice;
+        }
+      }
+    }
+    return node;
+  }
+
+  function walkTree(node, fn) { fn(node); node.children.forEach(function (c) { walkTree(c, fn); }); }
+
+  // actual remaining spend for a node's needed qty, given owned inventory beneath it:
+  // crafting from owned materials costs nothing, so an item you can fully craft from stock is 0.
+  // memoized onto the node; sums to the favorite's "To buy" total (nominal materials).
+  function nodeRemaining(node) {
+    if (node.remaining !== undefined) return node.remaining;
+    var r;
+    if (node.missing) r = null;
+    else if (node.recipeLine) r = node.lineCost || 0;
+    else if (node.action === "have" || node.net <= 0) r = 0;
+    else if (node.action === "craft") {
+      var s = 0, anyNull = false;
+      (node.children || []).forEach(function (c) { var cr = nodeRemaining(c); if (cr == null) anyNull = true; else s += cr; });
+      r = anyNull ? null : s;
+    } else { r = (node.buyUnit != null) ? node.buyUnit * node.net : null; } // buy (or cycle w/o price)
+    node.remaining = r;
+    return r;
+  }
+
+  function nodeHTML(node, depth, path) {
+    if (node.recipeLine) {
+      var rGross = node.owned > 0 ? '<span class="tdim"> of ' + fmt(node.gross) + ' (have ' + fmt(node.owned) + ')</span>' : '';
+      return '<div class="tnode' + (node.inPlan ? '' : ' info') + '" style="padding-left:' + (12 + depth * 20) + 'px">' +
+        '<span class="tname"><span class="tcaret-spacer"></span><span class="recipe-ic">📜</span><span>' + esc(node.name) + '</span></span>' +
+        '<span class="ntag ' + (node.action === "have" ? 'have">✓ have' : 'recipe">recipe') + '</span>' +
+        '<span class="tneed">need <b>' + fmt(node.net) + '</b>' + rGross + '</span>' +
+        '<span class="town"></span>' +
+        '<span class="tcost"><b>' + fmt(node.lineCost) + '</b><span class="tprices"><span class="pp">' + fmt(node.unit) + ' ea</span></span></span>' +
+        '</div>';
+    }
+    var m = node.m;
+    var tag = node.action === "have" ? '<span class="ntag have">✓ have</span>'
+      : node.action === "craft" ? '<span class="ntag craft">⚒ craft' + (node.crafts > 1 ? ' ×' + node.crafts : '') + '</span>'
+      : node.action === "cycle" ? '<span class="ntag miss">cycle</span>'
+      : node.missing ? '<span class="ntag miss">no price</span>'
+      : '<span class="ntag buy">🛒 buy</span>';
+    var grossSub = node.owned > 0 ? '<span class="tdim"> of ' + fmt(node.gross) + ' (have ' + fmt(node.owned) + ')</span>' : '';
+    // show buy AND craft line cost for every material; bold/highlight the cheaper (what the total uses)
+    var net = node.net;
+    var buyLine = node.buyUnit != null ? node.buyUnit * net : null;
+    var craftLine = node.craftUnit != null ? node.craftUnit * net : null;
+    var cheaper =(buyLine != null && craftLine != null) ? (node.buyUnit <= node.craftUnit ? "buy" : "craft")
+      : (buyLine != null ? "buy" : (craftLine != null ? "craft" : null));
+    var parts = [];
+    if (buyLine != null) parts.push('<span class="pp' + (cheaper === "buy" ? " win" : "") + '">buy ' + fmt(buyLine) + '</span>');
+    if (craftLine != null) parts.push('<span class="pp' + (cheaper === "craft" ? " win" : "") + '">craft ' + fmt(craftLine) + '</span>');
+    var breakdown = parts.length ? '<span class="tprices">' + parts.join(' · ') + '</span>' : '';
+    var remaining = nodeRemaining(node);
+    var costMain = remaining === 0 ? '<span class="tdim">✓ 0</span>'
+      : remaining != null ? '<b>' + fmt(remaining) + '</b>'
+      : '<span class="miss-text">—</span>';
+    var ownVal = (m && m.owned > 0) ? m.owned : '';
+    var priceVal = (m && m.price > 0) ? m.price : '';
+    var canPrice = m && m.type !== "Currency";
+    var inputs = '<span class="town">' +
+      (canPrice ? '<label class="tin">buy <input class="fprice-input" type="text" inputmode="numeric" value="' + priceVal + '" placeholder="0" data-fprice="' + node.id + '"></label>' : '') +
+      '<label class="tin">have <input class="fown-input" type="text" inputmode="numeric" value="' + ownVal + '" placeholder="0" title="Set a number, or +N to add to current (e.g. +50)" data-fowned="' + node.id + '"></label>' +
+      '</span>';
+    var hasKids = node.children && node.children.length > 0;
+    var collapsed = hasKids && treeCollapsed.has(path);
+    var caret = hasKids
+      ? '<button class="tcaret' + (collapsed ? '' : ' open') + '" data-tcollapse="' + path + '" title="Expand / collapse">▶</button>'
+      : '<span class="tcaret-spacer"></span>';
+    var html = '<div class="tnode' + (node.inPlan ? '' : ' info') + (collapsed ? ' collapsed' : '') + '" style="padding-left:' + (12 + depth * 20) + 'px">' +
+      '<span class="tname">' + caret + (m ? iconHTML(m, "icon-sm") : '') + '<span>' + esc(node.name) + '</span></span>' +
+      tag +
+      '<span class="tneed">need <b>' + fmt(node.net) + '</b>' + grossSub + '</span>' +
+      inputs +
+      '<span class="tcost">' + costMain + breakdown + '</span>' +
+      '</div>';
+    if (hasKids && !collapsed) {
+      node.children.forEach(function (c, i) { html += nodeHTML(c, depth + 1, path + "." + i); });
+    }
+    return html;
+  }
+
+  function shopListHTML(shop) {
+    var items = Object.keys(shop).map(function (k) { return shop[k]; }).sort(function (a, b) { return b.cost - a.cost; });
+    if (!items.length) return '<div class="recipe-head">Shopping list</div><div class="tdim" style="padding:4px 0 8px">Nothing left to buy — fully owned.</div>';
+    var total = items.reduce(function (a, s) { return a + s.cost; }, 0);
+    var rows = items.map(function (s) {
+      return '<tr><td><span class="ci">' + (byId.get(s.id) ? iconHTML(byId.get(s.id), "icon-sm") : '') + esc(s.name) + '</span></td>' +
+        '<td class="num">' + fmt(s.qty) + '</td><td class="num">' + fmt(s.price) + '</td><td class="num">' + fmt(s.cost) + '</td></tr>';
+    }).join("");
+    return '<div class="recipe-head">Shopping list — still to acquire</div>' +
+      '<table class="ctab"><thead><tr><th>Material</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Cost</th></tr></thead>' +
+      '<tbody>' + rows + '<tr class="foot total"><td class="lbl">Total to buy</td><td></td><td></td><td class="num">' + fmt(total) + '</td></tr></tbody></table>';
+  }
+
+  // recipe variant chooser: shows each recipe's cost (incl. its recipe-book price) and lets you
+  // pick which one to use (global). For single-recipe items it just exposes the recipe price.
+  function recipePickHTML(m) {
+    if (!m.craftable || !m.recipes.length) return '';
+    var multi = m.recipes.length > 1;
+    var consumed = recipeConsumed(m);
+    var usedIdx = chosenRecipeIndex(m);
+    var rows = m.recipes.map(function (r, i) {
+      var rc = recipeCost(r, consumed);
+      var sel = (i === usedIdx);
+      var costTxt = (rc.adj != null ? 'expected <b>' + fmt(rc.adj) + '</b>' : (rc.mat != null ? 'materials <b>' + fmt(rc.mat) + '</b>' : '<span class="miss-text">incomplete</span>')) +
+        (rc.mat != null && rc.adj != null && Math.round(rc.mat) !== Math.round(rc.adj) ? ' <span class="tdim">(mat ' + fmt(rc.mat) + ')</span>' : '');
+      var radio = multi ? '<input type="radio" name="rp-' + m.id + '" ' + (m.chosenRecipe === i ? 'checked' : '') + ' data-pickrec="' + m.id + '" data-ridx="' + i + '">' : '';
+      var label = 'Recipe ' + (i + 1) + ' · ' + (r.successRate || 100) + '%' + (r.yield > 1 ? ' · yields ' + r.yield : '') + (sel && m.chosenRecipe == null ? ' <span class="rp-meta">(auto)</span>' : '');
+      return '<div class="rp-row' + (sel ? ' sel' : '') + '">' +
+        '<label class="rp-main">' + radio + '<span>' + label + '</span></label>' +
+        '<span class="rp-rec">' + (consumed ?
+          '📜 <input type="text" inputmode="numeric" value="' + (r.recipePrice > 0 ? r.recipePrice : '') + '" placeholder="recipe price" data-recprice="' + m.id + '" data-ridx="' + i + '">' +
+          ' own <input type="text" inputmode="numeric" value="' + (r.recipeOwned > 0 ? r.recipeOwned : '') + '" placeholder="0" title="Recipe books you own — a number, or +N to add" data-recowned="' + m.id + '" data-ridx="' + i + '">'
+          : '') + '</span>' +
+        '<span class="rp-cost">' + costTxt + '</span></div>';
+    }).join('');
+    var auto = multi ? '<div class="rp-row' + (m.chosenRecipe == null ? ' sel' : '') + '"><label class="rp-main"><input type="radio" name="rp-' + m.id + '" ' + (m.chosenRecipe == null ? 'checked' : '') + ' data-pickrec="' + m.id + '" data-ridx="auto"><span>Auto — cheapest variant</span></label></div>' : '';
+    return '<div class="recipe-head">Recipe' + (multi ? ' — pick a variant' : '') + (consumed ? ' (cost incl. recipe price)' : '') + '</div><div class="recipe-pick">' + auto + rows + '</div>';
+  }
+
+  function favCardHTML(m) {
+    var open = favOpen.has(m.id);
+    var Q = m.craftQty || 1;
+    var ownedLeft = {}; byId.forEach(function (x, id) {
+      ownedLeft[id] = x.owned || 0;
+      if (recipeConsumed(x) && x.recipes && x.recipes.length) {
+        var ci = chosenRecipeIndex(x);
+        if (ci >= 0 && x.recipes[ci] && x.recipes[ci].recipeOwned > 0) ownedLeft["recipe:" + id] = x.recipes[ci].recipeOwned;
+      }
+    });
+    var shop = {};
+    var tree = explode(m.id, Q, ownedLeft, shop, new Set(), true);
+    var totalBuy = Object.keys(shop).reduce(function (a, k) { return a + shop[k].cost; }, 0);
+    var missingCount = 0; walkTree(tree, function (n) { if (n.inPlan && (n.missing || n.action === "cycle")) missingCount++; });
+    // gross (zero-inventory) buy total, computed the SAME way as the shopping list, so "still to
+    // buy" only appears when inventory actually reduces it (not from a method mismatch).
+    var grossShop = {}; explode(m.id, Q, {}, grossShop, new Set(), true);
+    var grossBuy = Object.keys(grossShop).reduce(function (a, k) { return a + grossShop[k].cost; }, 0);
+    // expected cost = success-rate-adjusted (materials ÷ success%); the decision metric, an estimate
+    var effU = effectiveCost(m.id, "adj", new Set());
+    var expected = effU != null ? effU * Q : null;
+    var summary = 'To buy <b>' + fmt(totalBuy) + '</b>' +
+      (totalBuy < grossBuy ? '<span class="fav-still"> of ' + fmt(grossBuy) + ' (own some)</span>' : '') +
+      (expected != null && Math.round(expected) !== Math.round(grossBuy)
+        ? '<span class="fav-expected"> · expected ≈ ' + fmt(expected) + ' <span class="tdim">(incl. success rate)</span></span>' : '') +
+      (missingCount ? '<span class="miss-text"> · ' + missingCount + ' missing price</span>' : '');
+    var kindChip = (m.type && m.type !== "Material") ? '<span class="kind ' + m.type + '">' + esc(m.type) + '</span>' : '';
+    var body = open ? '<div class="fav-body">' +
+      recipePickHTML(m) +
+      '<div class="fav-tree"><div class="recipe-head">Required materials — buy vs craft per item (net of what you own)</div>' + nodeHTML(tree, 0, "f" + m.id) + '</div>' +
+      shopListHTML(shop) + '</div>' : '';
+    return '<div class="fav-card' + (open ? ' open' : '') + '" data-favid="' + m.id + '">' +
+      '<div class="fav-head">' +
+        '<button class="exp-btn fav-exp" data-favexp="' + m.id + '">▶</button>' +
+        iconHTML(m, "icon") +
+        '<div class="nm"><span class="name">' + esc(m.name) + '</span><span class="meta"><span class="grade">' + esc(m.grade) + '</span>' + kindChip + '</span></div>' +
+        '<label class="cq-label">Craft × <input class="cq-input" type="text" inputmode="numeric" value="' + Q + '" data-cq="' + m.id + '"></label>' +
+        '<span class="fav-summary">' + summary + '</span>' +
+        '<button class="ico-btn fav-btn on" data-fav="' + m.id + '" title="Remove from favorites">★</button>' +
+      '</div>' + body + '</div>';
+  }
+
+  function renderFavs() {
+    recompute();
+    var favs = ROWS.filter(function (m) { return m.fav; });
+    var panel = document.getElementById("favpanel");
+    if (!favs.length) { panel.style.display = "none"; favlistEl.innerHTML = ""; return; }
+    panel.style.display = "block";
+    favlistEl.innerHTML = favs.map(favCardHTML).join("");
+  }
+
+  favlistEl.addEventListener("click", function (e) {
+    var tc = e.target.closest("[data-tcollapse]");
+    if (tc) { var p = tc.getAttribute("data-tcollapse"); if (treeCollapsed.has(p)) treeCollapsed.delete(p); else treeCollapsed.add(p); renderFavs(); return; }
+    var fx = e.target.closest("[data-favexp]");
+    if (fx) { var id = +fx.getAttribute("data-favexp"); if (favOpen.has(id)) favOpen.delete(id); else favOpen.add(id); renderFavs(); return; }
+    var fav = e.target.closest("[data-fav]");
+    if (fav) { var fid = +fav.getAttribute("data-fav"); var fm = byId.get(fid); if (fm) { fm.fav = false; favOpen.delete(fid); markDirty(); persist(); render(); } return; }
+  });
+  favlistEl.addEventListener("input", function (e) {
+    var cq = e.target.closest("[data-cq]");
+    if (cq) { var m = byId.get(+cq.getAttribute("data-cq")); if (!m) return; var v = parseInt(String(cq.value).replace(/[^\d]/g, ""), 10); m.craftQty = (isFinite(v) && v > 0) ? v : 1; markDirty(); persist(); return; }
+    var fo = e.target.closest("[data-fowned]");
+    if (fo) { if (String(fo.value).trim().charAt(0) === "+") return; var om = byId.get(+fo.getAttribute("data-fowned")); if (!om) return; var v2 = parseInt(String(fo.value).replace(/[^\d]/g, ""), 10); om.owned = (isFinite(v2) && v2 > 0) ? v2 : 0; markDirty(); persist(); return; }
+    var fp = e.target.closest("[data-fprice]");
+    if (fp) { var pm = byId.get(+fp.getAttribute("data-fprice")); if (!pm) return; pm.price = parsePrice(fp.value); markDirty(); persist(); return; }
+    var rpr = e.target.closest("[data-recprice]");
+    if (rpr) { var rm = byId.get(+rpr.getAttribute("data-recprice")); var ri = +rpr.getAttribute("data-ridx"); if (!rm || !rm.recipes[ri]) return; rm.recipes[ri].recipePrice = parsePrice(rpr.value); editedRecipes.add(rm.id); markDirty(); persist(); return; }
+    var rou = e.target.closest("[data-recowned]");
+    if (rou) { if (String(rou.value).trim().charAt(0) === "+") return; var rom = byId.get(+rou.getAttribute("data-recowned")); var roi = +rou.getAttribute("data-ridx"); if (!rom || !rom.recipes[roi]) return; var rov = parseInt(String(rou.value).replace(/[^\d]/g, ""), 10); rom.recipes[roi].recipeOwned = (isFinite(rov) && rov > 0) ? rov : 0; editedRecipes.add(rom.id); markDirty(); persist(); return; }
+  });
+  favlistEl.addEventListener("change", function (e) {
+    var pk = e.target.closest("[data-pickrec]");
+    if (pk) { var pm = byId.get(+pk.getAttribute("data-pickrec")); if (!pm) return; var rv = pk.getAttribute("data-ridx"); pm.chosenRecipe = (rv === "auto") ? null : +rv; markDirty(); persist(); render(); return; }
+    var fo = e.target.closest("[data-fowned]");
+    if (fo) { var om = byId.get(+fo.getAttribute("data-fowned")); if (om) { om.owned = applyQtyAdd(om.owned, fo.value); markDirty(); persist(); } render(); return; }
+    var rou = e.target.closest("[data-recowned]");
+    if (rou) { var rom = byId.get(+rou.getAttribute("data-recowned")); var roi = +rou.getAttribute("data-ridx"); if (rom && rom.recipes[roi]) { rom.recipes[roi].recipeOwned = applyQtyAdd(rom.recipes[roi].recipeOwned, rou.value); editedRecipes.add(rom.id); markDirty(); persist(); } render(); return; }
+    if (e.target.closest("[data-cq]") || e.target.closest("[data-fprice]") || e.target.closest("[data-recprice]")) render();
+  });
+
+  // ---- events ----
+  rowsEl.addEventListener("click", function (e) {
+    var fav = e.target.closest("[data-fav]");
+    if (fav) { var fid = +fav.getAttribute("data-fav"); var fm = byId.get(fid); if (fm) { fm.fav = !fm.fav; markDirty(); persist(); render(); } return; }
+    var nb = e.target.closest("[data-notebtn]");
+    if (nb) { var nid = +nb.getAttribute("data-notebtn"); if (noteOpen.has(nid)) noteOpen.delete(nid); else noteOpen.add(nid); render(); return; }
+    var calc = e.target.closest("[data-calc]");
+    if (calc) { openCalc(+calc.getAttribute("data-calc")); return; }
+    var ea = e.target.closest("[data-expall]");
+    if (ea) { var eaid = +ea.getAttribute("data-expall"); if (expandAllSet.has(eaid)) expandAllSet.delete(eaid); else expandAllSet.add(eaid); render(); return; }
+    var exp = e.target.closest("[data-exp]");
+    if (exp) { var id = +exp.getAttribute("data-exp"); if (openSet.has(id)) openSet.delete(id); else openSet.add(id); render(); }
+  });
+  rowsEl.addEventListener("input", function (e) {
+    var inp = e.target.closest("[data-price]");
+    if (inp) {
+      var m = byId.get(+inp.getAttribute("data-price")); if (!m) return;
+      m.price = parsePrice(inp.value);
+      inp.classList.toggle("zero", !(m.price > 0));
+      markDirty(); persist(); updateDerived(); return;
+    }
+    var ow = e.target.closest("[data-owned]");
+    if (ow) {
+      if (String(ow.value).trim().charAt(0) === "+") return; // "+N" adds — wait for commit (change)
+      var om = byId.get(+ow.getAttribute("data-owned")); if (!om) return;
+      var ov = parseInt(String(ow.value).replace(/[^\d]/g, ""), 10);
+      om.owned = (isFinite(ov) && ov > 0) ? ov : 0;
+      ow.classList.toggle("zero", !(om.owned > 0));
+      markDirty(); persist(); renderFavs(); return;
+    }
+    var nt = e.target.closest("[data-note]");
+    if (nt) {
+      var ntm = byId.get(+nt.getAttribute("data-note")); if (!ntm) return;
+      ntm.note = nt.value;
+      markDirty(); persist(); return;
+    }
+    var q = e.target.closest("[data-qtyrec]");
+    if (q) {
+      var rm = byId.get(+q.getAttribute("data-qtyrec")); var ridx = +q.getAttribute("data-ridx"); var idx = +q.getAttribute("data-qtyidx");
+      if (!rm || !rm.recipes[ridx] || !rm.recipes[ridx].components[idx]) return;
+      var v = parseInt(String(q.value).replace(/[^\d]/g, ""), 10);
+      rm.recipes[ridx].components[idx].qty = (isFinite(v) && v > 0) ? v : 1;
+      editedRecipes.add(rm.id);
+      markDirty(); persist(); updateDerived();
+      return;
+    }
+    var rpr = e.target.closest("[data-recprice]");
+    if (rpr) { var rrm = byId.get(+rpr.getAttribute("data-recprice")); var rri = +rpr.getAttribute("data-ridx"); if (!rrm || !rrm.recipes[rri]) return; rrm.recipes[rri].recipePrice = parsePrice(rpr.value); editedRecipes.add(rrm.id); markDirty(); persist(); return; }
+    var rou = e.target.closest("[data-recowned]");
+    if (rou) { if (String(rou.value).trim().charAt(0) === "+") return; var rom = byId.get(+rou.getAttribute("data-recowned")); var roi = +rou.getAttribute("data-ridx"); if (!rom || !rom.recipes[roi]) return; var rov = parseInt(String(rou.value).replace(/[^\d]/g, ""), 10); rom.recipes[roi].recipeOwned = (isFinite(rov) && rov > 0) ? rov : 0; rou.classList.toggle("zero", !(rom.recipes[roi].recipeOwned > 0)); editedRecipes.add(rom.id); markDirty(); persist(); renderFavs(); }
+  });
+  rowsEl.addEventListener("change", function (e) {
+    var pk = e.target.closest("[data-pickrec]");
+    if (pk) { var pm = byId.get(+pk.getAttribute("data-pickrec")); if (pm) { var rv = pk.getAttribute("data-ridx"); pm.chosenRecipe = (rv === "auto") ? null : +rv; markDirty(); persist(); render(); } return; }
+    var owc = e.target.closest("[data-owned]");
+    if (owc) { var om = byId.get(+owc.getAttribute("data-owned")); if (om) { om.owned = applyQtyAdd(om.owned, owc.value); markDirty(); persist(); render(); } return; }
+    var rouc = e.target.closest("[data-recowned]");
+    if (rouc) { var rom = byId.get(+rouc.getAttribute("data-recowned")); var roi = +rouc.getAttribute("data-ridx"); if (rom && rom.recipes[roi]) { rom.recipes[roi].recipeOwned = applyQtyAdd(rom.recipes[roi].recipeOwned, rouc.value); editedRecipes.add(rom.id); markDirty(); persist(); render(); } return; }
+    if (e.target.closest("[data-recprice]")) { render(); return; }
+    var inp = e.target.closest("[data-price]");
+    if (!inp) return;
+    var m = byId.get(+inp.getAttribute("data-price"));
+    if (m && m.price > 0) inp.value = m.price;
+    render();
+  });
+
+  function updateDerived() {
+    recompute();
+    rowsEl.querySelectorAll("tr.row").forEach(function (tr) {
+      var m = byId.get(+tr.dataset.id); if (!m) return;
+      var d = decide(m);
+      tr.children[4].innerHTML = effCellHTML(m, d);
+      tr.children[5].innerHTML = badgeHTML(d);
+    });
+    renderFavs();
+    rowsEl.querySelectorAll("tr.drawer").forEach(function (tr) { tr.remove(); });
+    openSet.forEach(function (id) {
+      var rowEl = rowsEl.querySelector('tr.row[data-id="' + id + '"]');
+      var m = byId.get(id);
+      if (rowEl && m && m.craftable) rowEl.parentNode.insertBefore(drawerRow(m), rowEl.nextSibling);
+    });
+    renderStats();
+  }
+
+  document.getElementById("search").addEventListener("input", function (e) { search = e.target.value.trim().toLowerCase(); render(); });
+  document.getElementById("filter-kind").addEventListener("change", function (e) { fKind = e.target.value; render(); });
+  document.getElementById("filter-cat").addEventListener("change", function (e) { fCat = e.target.value; render(); });
+  document.getElementById("filter-grade").addEventListener("change", function (e) { fGrade = e.target.value; render(); });
+  document.getElementById("filter-type").addEventListener("change", function (e) { fType = e.target.value; render(); });
+  document.getElementById("toggle-all").addEventListener("click", function () { showAll = true; render(); });
+
+  function populateFilters() {
+    var kinds = {}, cats = {}, grades = {};
+    ROWS.forEach(function (m) { kinds[m.type] = 1; cats[m.category] = 1; grades[m.grade] = 1; });
+    var ks = document.getElementById("filter-kind");
+    ["Material", "Weapon", "Armor", "Jewel"].forEach(function (t) { if (kinds[t]) ks.insertAdjacentHTML("beforeend", '<option>' + esc(t) + '</option>'); });
+    var cs = document.getElementById("filter-cat");
+    Object.keys(cats).sort().forEach(function (c) { cs.insertAdjacentHTML("beforeend", '<option>' + esc(c) + '</option>'); });
+    var gOrder = ["NG", "D", "C", "B", "A", "S"];
+    var gs = document.getElementById("filter-grade");
+    Object.keys(grades).sort(function (a, b) { var ia = gOrder.indexOf(a), ib = gOrder.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); })
+      .forEach(function (g) { gs.insertAdjacentHTML("beforeend", '<option>' + esc(g) + '</option>'); });
+  }
+
+  var toastT;
+  function toast(msg) { var t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("show"); }, 2400); }
+
+  // ---- price calculator popup: qty × buy price, no recipe/crafting ----
+  var calcOv = document.getElementById("calc");
+  var calcQty = document.getElementById("calc-qty");
+  var calcId = null;
+  function calcCompute() {
+    var m = byId.get(calcId); if (!m) return;
+    var q = parsePrice(calcQty.value); // accepts plain numbers and k/kk shorthand
+    document.getElementById("calc-total").textContent = q > 0 ? fmt(q * (m.price || 0)) : "—";
+  }
+  function openCalc(id) {
+    var m = byId.get(id); if (!m || !(m.price > 0)) return;
+    calcId = id;
+    document.getElementById("calc-head").innerHTML = iconHTML(m, "icon-sm") + '<span>' + esc(m.name) + '</span>' +
+      (m.grade && m.type !== "Currency" ? '<span class="tag">' + esc(m.grade) + '</span>' : '');
+    document.getElementById("calc-price").innerHTML = 'Buy price <b>' + fmt(m.price) + '</b> / unit';
+    calcQty.value = "1";
+    calcCompute();
+    calcOv.classList.add("show");
+    calcQty.focus(); calcQty.select();
+  }
+  function closeCalc() { calcOv.classList.remove("show"); calcId = null; }
+  calcQty.addEventListener("input", calcCompute);
+  document.getElementById("calc-close").addEventListener("click", closeCalc);
+  calcOv.addEventListener("click", function (e) { if (e.target === calcOv) closeCalc(); });
+  calcOv.addEventListener("click", function (e) {
+    var chip = e.target.closest("[data-calcq]");
+    if (chip) { calcQty.value = chip.getAttribute("data-calcq"); calcCompute(); calcQty.focus(); }
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && calcOv.classList.contains("show")) closeCalc(); });
+
+  // strip the runtime-attached icon before exporting the data file
+  function exportData() {
+    return DATA.map(function (m) { var c = {}; for (var k in m) if (k !== "icon") c[k] = m[k]; return c; });
+  }
+  document.getElementById("save").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(exportData(), null, 2)], { type: "application/json;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a"); a.href = url; a.download = "lu4-recipes.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    dirty = false; document.body.classList.remove("dirty");
+    toast("Saved lu4-recipes.json — replace the old file to persist prices (icons unchanged).");
+  });
+  document.getElementById("copy-json").addEventListener("click", function () {
+    var json = JSON.stringify(exportData(), null, 2);
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json).then(function () { toast("Data JSON copied."); }, function () { fallbackCopy(json); });
+    else fallbackCopy(json);
+  });
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("Data JSON copied."); } catch (e) { toast("Copy failed — see console."); console.log(text); }
+    ta.remove();
+  }
+  document.getElementById("editmode").addEventListener("change", function (e) {
+    document.body.classList.toggle("editing", e.target.checked);
+    toast(e.target.checked ? "Edit mode: component quantities are editable in drawers." : "Edit mode off.");
+    render();
+  });
+  document.getElementById("reset-edits").addEventListener("click", function () {
+    if (!window.confirm("Discard ALL saved edits in this browser (prices, favorites, owned, notes) and reload the baked-in data?")) return;
+    try { localStorage.removeItem(LS_KEY); } catch (e) {}
+    location.reload();
+  });
+  (function themeToggle() {
+    var root = document.documentElement, box = document.getElementById("theme-toggle"), thumb = document.getElementById("theme-thumb");
+    function paint(light) { box.checked = light; thumb.textContent = light ? "☀" : "☾"; }
+    paint(root.classList.contains("light"));
+    box.addEventListener("change", function () {
+      var light = box.checked;
+      root.classList.toggle("light", light);
+      paint(light);
+      try { localStorage.setItem("lu4-theme", light ? "light" : "dark"); } catch (e) {}
+    });
+  })();
+  // Only warn on unload if edits could be lost — they normally auto-save to localStorage.
+  window.addEventListener("beforeunload", function (e) { if (dirty && !persistOK) { e.preventDefault(); e.returnValue = ""; return ""; } });
+
+    populateFilters();
+    render();
+  } // end start(DATA, ICONS)
+
+  boot();
+})();
+</script>
+</body>
+</html>

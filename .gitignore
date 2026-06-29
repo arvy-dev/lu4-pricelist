@@ -1,0 +1,7 @@
+# local tooling / editor state (not part of the project)
+.claude/
+.memsearch/
+.snapshots/
+
+# build scratch
+build/app.extracted.js
